@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Watch Party
 
-## Getting Started
+A small video call with screen sharing. Create a party, send the code or link, and watch together. Guests don't need an account.
 
-First, run the development server:
+Built with Next.js and [LiveKit](https://livekit.io).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Run it on your computer
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Create a free project at <https://cloud.livekit.io> and make an API key.
+2. Copy the settings file, then fill in the three values in `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   ```bash
+   cp .env.example .env.local
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. Start the app (needs Node 20.9 or newer; `nvm use` picks the right one):
 
-## Learn More
+   ```bash
+   nvm use && npm install && npm run dev
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+4. Open <http://localhost:3000>. To try both sides, open the invite link in a second browser window and wear headphones.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Put it online
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Create an empty GitHub repository and push this project to it.
+2. At <https://vercel.com/new>, import the repository.
+3. Under **Environment Variables**, add `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
+4. Deploy. Every push to `main` then updates the site.
 
-## Deploy on Vercel
+Never commit `.env.local`; Git already ignores it.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Watching together
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Share screen**, then come back to the party tab: the person sharing gets the same view as everyone else.
+- **Full screen** (`F`, or double-click the movie) keeps faces, chat and controls on top of the movie.
+- **Hide faces** (`H`) changes only your own view. Your camera and everyone's voices stay on.
+- **Chat** (`C`) opens the chat. While it's closed, new messages pop up in the top corner.
+- Chat isn't saved, and people who join late don't see earlier messages.
+
+## Good to know
+
+- **Sharing with sound:** use Chrome or Edge on a computer, choose a *tab*, and turn on tab audio.
+- **Phones** can watch and video chat, but generally can't share.
+- **Protected video** (Netflix, Crunchyroll and similar) may appear black. That's DRM, not a bug.
+- **Usage:** a 1080p share can use up to about 2.7 GB per hour for each viewer. Check your LiveKit plan's limits.
+- **Access:** anyone who finds your site can create parties, which count toward your LiveKit usage. Each party holds up to 10 people.
+- Only share video you have the right to share.
