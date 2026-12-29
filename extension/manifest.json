@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Watch Party Remote",
+  "version": "1.0.0",
+  "description": "Play, pause and rewind your movie tab from your watch party.",
+  "minimum_chrome_version": "110",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Control this tab from the watch party" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://watchparty-olive-alpha.vercel.app/*",
+        "http://localhost:3000/*"
+      ],
+      "js": ["bridge.js"]
+    }
+  ]
+}

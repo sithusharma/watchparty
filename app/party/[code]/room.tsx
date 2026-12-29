@@ -13,49 +13,24 @@ import {
   VideoTrack,
 } from "@livekit/components-react";
 import {
-  AudioPresets,
   DisconnectReason,
-  RemoteParticipant,
-  ScreenSharePresets,
   Track,
   type RoomOptions,
-  type ScreenShareCaptureOptions,
-  type TrackPublishOptions,
 } from "livekit-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { formatCode } from "@/lib/code";
 import { ChatPanel, ChatPopups } from "./chat";
+import { HostPlayer } from "./host-player";
+import { AskToPause, PauseRequests } from "./pause-request";
+import { startSharing, useQuality, type Quality } from "./quality";
+import { FloatingReactions, ReactionBar, REACTIONS, useReactions } from "./reactions";
+import { Settings } from "./settings";
+import { useMovieSound } from "./use-movie-sound";
 import { useTheater } from "./use-theater";
 
 const ROOM_OPTIONS: RoomOptions = {
   adaptiveStream: { pixelDensity: "screen" },
   dynacast: true,
-};
-
-// Tuned for movies: smooth motion, and audio left unprocessed (voice filters ruin music).
-const SHARE_CAPTURE: ScreenShareCaptureOptions = {
-  video: { displaySurface: "browser" },
-  audio: {
-    echoCancellation: false,
-    noiseSuppression: false,
-    autoGainControl: false,
-    channelCount: 2,
-  },
-  resolution: { width: 1920, height: 1080, frameRate: 30 },
-  contentHint: "motion",
-  // Sharing this tab, or all system sound, would echo everyone's voices back.
-  selfBrowserSurface: "exclude",
-  systemAudio: "exclude",
-  surfaceSwitching: "include",
-};
-
-const SHARE_PUBLISH: TrackPublishOptions = {
-  screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30 },
-  screenShareSimulcastLayers: [ScreenSharePresets.h720fps30],
-  audioPreset: AudioPresets.musicHighQualityStereo,
-  forceStereo: true,
-  dtx: false,
-  red: false,
 };
 
 function leaveMessage(reason?: DisconnectReason): string {
@@ -113,6 +88,11 @@ function PartyView({
   const { theater, idle, toggle: toggleTheater } = useTheater(room, share !== undefined);
   const [showFaces, setShowFaces] = useState(true);
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quality, setQuality] = useQuality(share?.publication);
+  const sound = useMovieSound();
+  const { floating, react, remove } = useReactions();
+
   const { chatMessages, send } = useChat();
   const [chatOpen, setChatOpen] = useState(false);
   const [readCount, setReadCount] = useState(0);
@@ -124,7 +104,7 @@ function PartyView({
     setChatOpen(!chatOpen);
   }
 
-  // Shortcuts: F full screen, H faces, C chat. The listener must stay attached: re-adding
+  // Shortcuts: F full screen, H faces, C chat, 1-6 reactions. The listener must stay attached: re-adding
   // it on render drops the key press that wakes the hidden controls.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -136,6 +116,7 @@ function PartyView({
     } else if (share && key === "f") toggleTheater();
     else if (share && key === "h") setShowFaces((show) => !show);
     else if (theater && key === "escape") toggleTheater();
+    else if (REACTIONS[Number(key) - 1]) react(REACTIONS[Number(key) - 1]);
   });
   useEffect(() => {
     const listener = (e: KeyboardEvent) => onKey(e);
@@ -144,7 +125,7 @@ function PartyView({
   }, []);
 
   const sharer = share?.participant;
-  const className = ["room", share && "sharing", theater && "theater", idle && !chatOpen && "idle"]
+  const className = ["room", share && "sharing", theater && "theater", idle && !chatOpen && !settingsOpen && "idle"]
     .filter(Boolean)
     .join(" ");
 
@@ -164,6 +145,8 @@ function PartyView({
           <button onClick={() => setNotice("")}>Dismiss</button>
         </div>
       )}
+
+      {sharer?.isLocal && <PauseRequests />}
 
       <div className="content">
         {share && (
@@ -188,9 +171,19 @@ function PartyView({
           />
         )}
         {!chatOpen && popups && <ChatPopups messages={chatMessages} />}
+        <FloatingReactions floating={floating} remove={remove} />
+        {settingsOpen && (
+          <Settings
+            sound={sound}
+            quality={quality}
+            onQualityChange={setQuality}
+            sharing={sharer?.isLocal === true}
+          />
+        )}
       </div>
 
       <footer className="bar controls">
+        {sharer?.isLocal && <HostPlayer setNotice={setNotice} />}
         <ControlBar
           controls={{ screenShare: false, chat: false, settings: false }}
           onDeviceError={() =>
@@ -199,6 +192,7 @@ function PartyView({
         />
         <ShareButton
           sharer={sharer && !sharer.isLocal ? sharer.name || "Someone" : null}
+          quality={quality}
           setNotice={setNotice}
         />
         <button className="lk-button" onClick={toggleChat} aria-expanded={chatOpen} title="Shortcut: C">
@@ -214,9 +208,17 @@ function PartyView({
             </button>
           </>
         )}
-        {sharer instanceof RemoteParticipant && (
-          <MovieVolume key={sharer.identity} participant={sharer} />
+        {sharer && !sharer.isLocal && (
+          <AskToPause sharer={sharer.identity} setNotice={setNotice} />
         )}
+        <button
+          className="lk-button"
+          onClick={() => setSettingsOpen(!settingsOpen)}
+          aria-expanded={settingsOpen}
+        >
+          Settings
+        </button>
+        <ReactionBar react={react} />
       </footer>
       <ConnectionStateToast />
     </div>
@@ -253,9 +255,11 @@ function InviteButton({
 
 function ShareButton({
   sharer,
+  quality,
   setNotice,
 }: {
   sharer: string | null;
+  quality: Quality;
   setNotice: (notice: string) => void;
 }) {
   const { localParticipant, isScreenShareEnabled } = useLocalParticipant();
@@ -268,9 +272,9 @@ function ShareButton({
     setBusy(true);
     setNotice("");
     try {
-      const starting = !isScreenShareEnabled;
-      await localParticipant.setScreenShareEnabled(starting, SHARE_CAPTURE, SHARE_PUBLISH);
-      if (starting && !localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)) {
+      if (isScreenShareEnabled) {
+        await localParticipant.setScreenShareEnabled(false);
+      } else if (!(await startSharing(localParticipant, quality))) {
         setNotice(
           "You're sharing without sound. To include it, use Chrome or Edge on a computer, share a tab, and turn on tab audio.",
         );
@@ -295,27 +299,5 @@ function ShareButton({
     >
       {isScreenShareEnabled ? "Stop sharing" : sharer ? `${sharer} is sharing` : "Share screen"}
     </button>
-  );
-}
-
-function MovieVolume({ participant }: { participant: RemoteParticipant }) {
-  const [volume, setVolume] = useState(1);
-
-  useEffect(() => {
-    participant.setVolume(volume, Track.Source.ScreenShareAudio);
-  }, [participant, volume]);
-
-  return (
-    <label className="volume">
-      Movie volume
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.05}
-        value={volume}
-        onChange={(e) => setVolume(Number(e.target.value))}
-      />
-    </label>
   );
 }

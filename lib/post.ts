@@ -1,3 +1,9 @@
+export class RequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 /** POSTs JSON and returns the response body, throwing a readable message on failure. */
 export async function post<T>(path: string, body: unknown = {}): Promise<T> {
   let res: Response;
@@ -11,7 +17,9 @@ export async function post<T>(path: string, body: unknown = {}): Promise<T> {
     throw new Error("Couldn't connect. Check your internet and try again.");
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error ?? "Something went wrong. Try again.");
+  if (!res.ok) {
+    throw new RequestError(data?.error ?? "Something went wrong. Try again.", res.status);
+  }
   return data as T;
 }
 

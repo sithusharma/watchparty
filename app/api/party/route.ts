@@ -1,10 +1,26 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH } from "@/lib/code";
 import { errorResponse, getLiveKit, NOT_CONFIGURED, UNREACHABLE } from "@/lib/livekit";
 
 const MAX_PEOPLE = 10;
 
-export async function POST() {
+const sha256 = (text: string) => createHash("sha256").update(text).digest();
+
+/** Only creating needs the password (if one is set). Guests join with just the party code. */
+function mayCreate(password: unknown): boolean {
+  const expected = process.env.PARTY_PASSWORD;
+  if (!expected) return true;
+  return typeof password === "string" && timingSafeEqual(sha256(password), sha256(expected));
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (!mayCreate(body?.password)) {
+    if (!body?.password) return errorResponse("Enter the password to create a party.", 401);
+    await new Promise((resolve) => setTimeout(resolve, 1000)); // slow down guessing
+    return errorResponse("That password isn't right.", 401);
+  }
+
   const livekit = getLiveKit();
   if (!livekit) return errorResponse(NOT_CONFIGURED, 503);
 

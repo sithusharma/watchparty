@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { parseCodeOrLink } from "@/lib/code";
-import { messageOf, post } from "@/lib/post";
+import { messageOf, post, RequestError } from "@/lib/post";
 
 export default function Home() {
   const router = useRouter();
@@ -11,14 +11,21 @@ export default function Home() {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
 
-  async function create() {
+  const [password, setPassword] = useState("");
+  const [needsPassword, setNeedsPassword] = useState(false);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
     setError("");
     setCreating(true);
     try {
-      const party = await post<{ code: string }>("/api/party");
+      const party = await post<{ code: string }>("/api/party", { password });
       router.push(`/party/${party.code}`);
     } catch (e) {
-      setError(messageOf(e));
+      // The first refusal just reveals the password field.
+      const firstAsk = e instanceof RequestError && e.status === 401 && !needsPassword;
+      if (firstAsk) setNeedsPassword(true);
+      else setError(messageOf(e));
       setCreating(false);
     }
   }
@@ -38,9 +45,25 @@ export default function Home() {
       <h1>Watch Party</h1>
       <p className="muted">Video chat and share your screen. No account needed.</p>
 
-      <button className="primary" onClick={create} disabled={creating}>
-        {creating ? "Creating…" : "Create party"}
-      </button>
+      <form onSubmit={create}>
+        {needsPassword && (
+          <>
+            <label htmlFor="password">Password to create a party</label>
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+              autoFocus
+            />
+          </>
+        )}
+        <button type="submit" className="primary" disabled={creating}>
+          {creating ? "Creating…" : "Create party"}
+        </button>
+      </form>
 
       <form onSubmit={join}>
         <label htmlFor="code">Have a party code or link?</label>
